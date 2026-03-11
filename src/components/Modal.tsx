@@ -66,7 +66,9 @@ const styles: Record<string, React.CSSProperties> = {
     maxHeight: '90dvh',
     background: 'var(--color-bg)',
     borderRadius: 'var(--radius-xl) var(--radius-xl) 0 0',
-    overflow: 'auto',
+    display: 'flex',
+    flexDirection: 'column' as const,
+    overflow: 'hidden',
     animation: 'slideUp 0.35s var(--ease-out) both',
   },
   handle: {
@@ -75,6 +77,7 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: 2,
     background: 'var(--color-border)',
     margin: '8px auto 4px',
+    flexShrink: 0,
   },
   header: {
     display: 'flex',
@@ -82,6 +85,7 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: 'space-between',
     padding: 'var(--space-md) var(--space-lg)',
     borderBottom: '1px solid var(--color-border-light)',
+    flexShrink: 0,
   },
   title: {
     fontFamily: 'var(--font-display)',
@@ -100,5 +104,8 @@ const styles: Record<string, React.CSSProperties> = {
   },
   body: {
     padding: 'var(--space-lg)',
+    paddingBottom: 'calc(var(--space-lg) + var(--safe-bottom) + 16px)',
+    overflowY: 'auto' as const,
+    WebkitOverflowScrolling: 'touch',
   },
 };
