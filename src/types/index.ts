@@ -63,4 +63,5 @@ export const DEFAULT_ROOMS: Omit<Room, 'id' | 'createdAt' | 'updatedAt'>[] = [
   { name: 'Bathroom', icon: '🚿', color: '#5B8A8A' },
   { name: 'Dining Room', icon: '🍽️', color: '#7A6B5D' },
   { name: 'Den', icon: '📺', color: '#5D6B7A' },
+  { name: 'Undecided', icon: '📦', color: '#A89F95' },
 ];
