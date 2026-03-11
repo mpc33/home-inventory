@@ -156,6 +156,59 @@ export async function exportAllData(): Promise<{
   return { rooms, items, photos };
 }
 
+export async function importAllData(data: {
+  rooms: Room[];
+  items: Item[];
+  photos: { id: string; itemId: string; createdAt: string; dataUrl: string }[];
+}): Promise<{ rooms: number; items: number; photos: number }> {
+  const db = await getDB();
+
+  // Clear existing data first
+  const clearTx = db.transaction(['rooms', 'items', 'photos'], 'readwrite');
+  await clearTx.objectStore('rooms').clear();
+  await clearTx.objectStore('items').clear();
+  await clearTx.objectStore('photos').clear();
+  await clearTx.done;
+
+  // Import rooms
+  for (const room of data.rooms) {
+    await db.put('rooms', room);
+  }
+
+  // Import items
+  for (const item of data.items) {
+    await db.put('items', item);
+  }
+
+  // Import photos (convert dataUrl back to Blob)
+  let photoCount = 0;
+  for (const photo of data.photos) {
+    try {
+      const res = await fetch(photo.dataUrl);
+      const blob = await res.blob();
+      // Create a smaller thumbnail from the blob
+      const thumbRes = await fetch(photo.dataUrl);
+      const thumbBlob = await thumbRes.blob();
+      await db.put('photos', {
+        id: photo.id,
+        itemId: photo.itemId,
+        blob,
+        thumbnail: thumbBlob,
+        createdAt: photo.createdAt,
+      });
+      photoCount++;
+    } catch {
+      console.warn(`Failed to import photo ${photo.id}`);
+    }
+  }
+
+  return {
+    rooms: data.rooms.length,
+    items: data.items.length,
+    photos: photoCount,
+  };
+}
+
 export async function exportItemsCSV(): Promise<string> {
   const db = await getDB();
   const items = await db.getAll('items');

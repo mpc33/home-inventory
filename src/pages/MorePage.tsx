@@ -1,11 +1,17 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import * as db from '../db';
 import Modal from '../components/Modal';
 
 export default function MorePage() {
   const [stats, setStats] = useState<Awaited<ReturnType<typeof db.getStats>> | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{ rooms: number; items: number; photos: number } | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmImport, setConfirmImport] = useState(false);
+  const pendingImportData = useRef<Parameters<typeof db.importAllData>[0] | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const reload = () => db.getStats().then(setStats);
 
@@ -17,6 +23,49 @@ export default function MorePage() {
     await db.clearAllData();
     setConfirmReset(false);
     window.location.reload();
+  };
+
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setImportError(null);
+    setImportResult(null);
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(reader.result as string);
+        if (!data.rooms || !data.items || !data.photos) {
+          setImportError('Invalid backup file. Missing rooms, items, or photos data.');
+          return;
+        }
+        pendingImportData.current = data;
+        setConfirmImport(true);
+      } catch {
+        setImportError('Could not read file. Make sure it\'s a valid JSON backup.');
+      }
+    };
+    reader.readAsText(file);
+
+    // Reset input so same file can be selected again
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleImportConfirm = async () => {
+    if (!pendingImportData.current) return;
+    setConfirmImport(false);
+    setImporting(true);
+    try {
+      const result = await db.importAllData(pendingImportData.current);
+      setImportResult(result);
+      await reload();
+    } catch {
+      setImportError('Import failed. The backup file may be corrupted.');
+    } finally {
+      setImporting(false);
+      pendingImportData.current = null;
+    }
   };
 
   const handleExportJSON = async () => {
@@ -171,7 +220,47 @@ export default function MorePage() {
               </p>
             </div>
           </button>
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            disabled={importing}
+            style={styles.exportCard}
+            className="pressable"
+          >
+            <div style={{ ...styles.exportIcon, background: 'rgba(74, 157, 91, 0.1)' }}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--color-success)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="12" y1="12" x2="12" y2="18" />
+                <polyline points="9 15 12 12 15 15" />
+              </svg>
+            </div>
+            <div>
+              <h3 style={styles.exportCardTitle}>
+                {importing ? 'Importing...' : 'Restore Backup (JSON)'}
+              </h3>
+              <p style={styles.exportCardDesc}>
+                Import a previously exported JSON backup. Replaces all current data.
+              </p>
+            </div>
+          </button>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleImportFile}
+            style={{ display: 'none' }}
+          />
         </div>
+
+        {importResult && (
+          <div style={styles.importResult}>
+            Restored {importResult.rooms} rooms, {importResult.items} items, and {importResult.photos} photos.
+          </div>
+        )}
+        {importError && (
+          <div style={styles.importError}>{importError}</div>
+        )}
       </section>
 
       {/* Data Management */}
@@ -201,6 +290,29 @@ export default function MorePage() {
       </section>
 
       <div style={{ height: 'calc(var(--nav-height) + var(--safe-bottom) + 16px)' }} />
+
+      {/* Import Confirmation */}
+      <Modal open={confirmImport} onClose={() => setConfirmImport(false)} title="Restore Backup?">
+        <p style={{ fontSize: 15, color: 'var(--color-text-secondary)', marginBottom: 'var(--space-md)' }}>
+          This will replace all current data (rooms, items, and photos) with the contents of the backup file. This cannot be undone.
+        </p>
+        <div style={{ display: 'flex', gap: 'var(--space-sm)' }}>
+          <button
+            onClick={() => { setConfirmImport(false); pendingImportData.current = null; }}
+            style={{ flex: 1, padding: '16px', background: 'var(--color-surface)', color: 'var(--color-text)', borderRadius: 'var(--radius-md)', fontWeight: 600, fontSize: 16, textAlign: 'center' }}
+            className="pressable"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleImportConfirm}
+            style={{ flex: 1, padding: '16px', background: 'var(--color-accent)', color: 'var(--color-text-inverse)', borderRadius: 'var(--radius-md)', fontWeight: 600, fontSize: 16, textAlign: 'center' }}
+            className="pressable"
+          >
+            Restore
+          </button>
+        </div>
+      </Modal>
 
       {/* Reset Confirmation */}
       <Modal open={confirmReset} onClose={() => setConfirmReset(false)} title="Reset All Data?">
@@ -404,6 +516,26 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 14,
     color: 'var(--color-text-muted)',
     marginTop: 'var(--space-xs)',
+  },
+  importResult: {
+    marginTop: 'var(--space-md)',
+    padding: 'var(--space-md)',
+    background: 'rgba(74, 157, 91, 0.1)',
+    color: 'var(--color-success)',
+    borderRadius: 'var(--radius-md)',
+    fontSize: 14,
+    fontWeight: 500,
+    lineHeight: 1.5,
+  },
+  importError: {
+    marginTop: 'var(--space-md)',
+    padding: 'var(--space-md)',
+    background: 'var(--color-danger-light)',
+    color: 'var(--color-danger)',
+    borderRadius: 'var(--radius-md)',
+    fontSize: 14,
+    fontWeight: 500,
+    lineHeight: 1.5,
   },
   resetBtn: {
     padding: '14px 20px',
